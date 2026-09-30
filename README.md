@@ -62,7 +62,7 @@ Edit colors in `scripts/build.mjs`, not in `themes/sequel.json`.
 
 ## Install
 
-Search for **Sequel Theme** in `zed: extensions`, then pick **Sequel Ink** or
+Search for **Sequel** in `zed: extensions`, then pick **Sequel Ink** or
 **Sequel Void** in `theme selector: toggle`.
 
 For local development, run `zed: install dev extension` and select this folder.
