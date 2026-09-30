@@ -1,0 +1,7 @@
+id = "sequel-theme"
+name = "Sequel Theme"
+version = "0.1.0"
+schema_version = 1
+authors = ["Sequel"]
+description = "Warm monochrome dark theme: ink, paper, graphite and gold."
+repository = "https://github.com/sequelcore/zed-theme"
