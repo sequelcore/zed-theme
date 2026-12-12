@@ -1,0 +1,25 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  themes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build
+        run: node scripts/build.mjs
+      - name: Audit
+        run: node scripts/audit.mjs scripts/zed-theme-keys.txt
+      - name: Generated files are committed
+        run: git diff --exit-code -- themes/ t3/
