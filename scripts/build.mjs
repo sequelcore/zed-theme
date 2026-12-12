@@ -1,7 +1,8 @@
-// Builds themes/sequel.json from the palettes below. Run: node scripts/build.mjs
+// Builds themes/sequel.json (Zed) and t3/<id>.json (T3 Code) from the palettes below.
+// Run: node scripts/build.mjs
 // Every color in the theme derives from a named token, so both variants stay structurally identical.
-import { writeFileSync } from 'node:fs';
-import { over, toOklch, fromOklch } from './color.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { contrast, over, toOklch, fromOklch, t3InputFill } from './color.mjs';
 
 // Hex alpha suffixes, named by role so opacity levels stay consistent across keys.
 const A = { faint: '0A', subtle: '14', soft: '1A', tint: '24', medium: '33', strong: '4D', bold: '66', edge: '73' };
@@ -280,4 +281,58 @@ const theme = {
 };
 
 writeFileSync(new URL('../themes/sequel.json', import.meta.url), JSON.stringify(theme, null, 2) + '\n');
+
+// Raise a color's OKLCH lightness until it reaches `ratio` on every background.
+const raise = (color, backgrounds, ratio) => {
+  const [L, C, H] = toOklch(color);
+  for (let l = L; l <= 1; l += 0.005) {
+    const candidate = fromOklch(l, C, H);
+    if (backgrounds.every((b) => contrast(candidate, b) >= ratio)) return candidate;
+  }
+  throw new Error(`${color} cannot reach ${ratio}:1`);
+};
+// Elevation: even OKLCH lightness steps above the background, in the hue and chroma of the
+// palette's element color, so panels, cards and menus separate without borders.
+const lift = (p, dL) => { const [L] = toOklch(p.bg); const [, C, H] = toOklch(p.element); return fromOklch(L + dL, C, H); };
+
+function buildT3(name, p) {
+  const surface = lift(p, 0.035), raised = lift(p, 0.07), overlay = lift(p, 0.105), active = lift(p, 0.1);
+  const surfaces = [p.bg, surface, raised, overlay];
+  // Zed's selection, opaque and 0.03 lighter, so a selected row stands apart from a hovered one.
+  const [sL, sC, sH] = toOklch(over(p.selection, p.bg));
+  const selection = fromOklch(sL + 0.03, sC, sH);
+  // Dividers stay quiet; the input edge identifies a control, so it reaches 3:1 (WCAG 2.2 SC 1.4.11).
+  const input = raise(p.border, [p.bg, surface, raised], 3);
+  const muted = raise(p.dim, surfaces, 4.5);
+  return {
+    name,
+    appearance: 'dark',
+    version: 1,
+    canvas: p.bg,
+    accent: p.accent,
+    colors: {
+      chrome: p.bg, surface, surfaceRaised: raised, surfaceOverlay: overlay,
+      text: p.text, textMuted: muted, border: p.border, input, focus: p.accent,
+      accentForeground: p.bg, accentSurface: selection, accentSurfaceForeground: p.bright,
+      muted: raised, mutedForeground: muted, iconMuted: muted, secondaryLabel: p.quiet,
+      placeholder: raise(p.dim, surfaces.map((s) => t3InputFill(input, s)), 4.5),
+      error: status.deleted, warning: status.modified,
+      messageSurface: raised, messageForeground: p.bright,
+      codeBackground: surface, codeForeground: p.text,
+      searchMatchBackground: selection, searchMatchForeground: p.bright,
+      searchMatchActiveBackground: p.accent, searchMatchActiveForeground: p.bg,
+      sidebar: surface, sidebarForeground: p.text, sidebarBorder: raised, sidebarControlSurface: raised,
+      sidebarRowHover: raised, sidebarRowActive: active, sidebarRowSelected: selection,
+      sidebarMutedForeground: raise(p.dim, [surface, raised, active, selection], 4.5),
+      terminalBackground: p.bg, terminalForeground: p.text, terminalCursor: p.bright, terminalSelection: selection,
+    },
+  };
+}
+
+const t3Dir = new URL('../t3/', import.meta.url);
+mkdirSync(t3Dir, { recursive: true });
+for (const [name, p] of Object.entries(palettes)) {
+  const id = name.toLowerCase().replace(/\s+/g, '-');
+  writeFileSync(new URL(`${id}.json`, t3Dir), JSON.stringify(buildT3(name, p), null, 2) + '\n');
+}
 export { palettes, status };

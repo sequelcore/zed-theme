@@ -1,4 +1,4 @@
-// Audits themes/sequel.json. Run: node scripts/audit.mjs scripts/zed-theme-keys.txt
+// Audits themes/sequel.json and the T3 Code themes in t3/. Run: node scripts/audit.mjs scripts/zed-theme-keys.txt
 // zed-theme-keys.txt lists the serde names in zed-industries/zed crates/settings_content/src/theme.rs
 // and crates/theme/src/schema.rs (snapshot taken 2026-09-30); refresh it when Zed adds theme keys.
 //  - WCAG 2.2 SC 1.4.3: text and syntax colors reach 4.5:1 on the surfaces they appear on,
@@ -6,8 +6,8 @@
 //  - WCAG 2.2 SC 1.4.11: meaningful UI indicators reach 3:1 against their surroundings.
 //  - Color-vision deficiency: status pairs stay apart (OKLab ΔE) under Machado 2009 simulation.
 // Exits non-zero on any failure.
-import { readFileSync, existsSync } from 'node:fs';
-import { contrast, over, simulate, deltaE } from './color.mjs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { contrast, over, simulate, deltaE, t3InputFill } from './color.mjs';
 
 const theme = JSON.parse(readFileSync(new URL('../themes/sequel.json', import.meta.url), 'utf8'));
 let failures = 0;
@@ -81,6 +81,38 @@ for (const { name, style: st } of theme.themes) {
     const missing = known.filter((k) => !used.has(k));
     check(missing.length === 0, 'coverage of Zed theme keys', missing.join(', ') || `${known.length} keys`);
   }
+}
+
+// T3 Code themes (t3/*.json): the same thresholds on the color roles T3 Code draws together.
+const t3Dir = new URL('../t3/', import.meta.url);
+const t3Files = readdirSync(t3Dir).filter((f) => f.endsWith('.json')).sort();
+check(t3Files.length === Object.keys(theme.themes).length, 'one T3 Code theme per Zed theme', t3Files.join(', '));
+for (const file of t3Files) {
+  const t = JSON.parse(readFileSync(new URL(file, t3Dir), 'utf8'));
+  const c = { ...t.colors, canvas: t.canvas, accent: t.accent };
+  console.log(`\n== T3 Code: ${t.name} (${file})`);
+  const surfaces = ['canvas', 'surface', 'surfaceRaised', 'surfaceOverlay'];
+  const rows = ['sidebar', 'sidebarRowHover', 'sidebarRowActive', 'sidebarRowSelected'];
+  const text = [
+    ...['text', 'textMuted', 'mutedForeground', 'error', 'warning'].flatMap((fg) => surfaces.map((bg) => [fg, bg])),
+    ...['sidebarForeground', 'sidebarMutedForeground'].flatMap((fg) => rows.map((bg) => [fg, bg])),
+    ['messageForeground', 'messageSurface'], ['accentForeground', 'accent'], ['accentSurfaceForeground', 'accentSurface'],
+    ['codeForeground', 'codeBackground'], ['terminalForeground', 'terminalBackground'], ['terminalForeground', 'terminalSelection'],
+    ['searchMatchForeground', 'searchMatchBackground'], ['searchMatchActiveForeground', 'searchMatchActiveBackground'],
+  ];
+  for (const [fg, bg] of text) check(contrast(c[fg], c[bg]) >= 4.5, `text  ${fg} on ${bg}`, contrast(c[fg], c[bg]).toFixed(2));
+  for (const bg of surfaces) {
+    const fill = t3InputFill(c.input, c[bg]);
+    check(contrast(c.placeholder, fill) >= 4.5, `text  placeholder on input fill over ${bg}`, contrast(c.placeholder, fill).toFixed(2));
+  }
+  for (const [fg, bg] of [['input', 'canvas'], ['input', 'surface'], ['input', 'surfaceRaised'], ['focus', 'canvas'], ['focus', 'surfaceOverlay'], ['iconMuted', 'surfaceRaised']]) {
+    check(contrast(c[fg], c[bg]) >= 3, `non-text ${fg} on ${bg}`, contrast(c[fg], c[bg]).toFixed(2));
+  }
+  for (let i = 1; i < surfaces.length; i++) {
+    const d = deltaE(c[surfaces[i]], c[surfaces[i - 1]]);
+    check(d >= 2, `elevation ${surfaces[i]} differs from ${surfaces[i - 1]} (ΔE ≥ 2)`, d.toFixed(1));
+  }
+  check(deltaE(c.sidebarRowSelected, c.sidebarRowHover) >= 8, 'selected row differs from hovered row (ΔE ≥ 8)', deltaE(c.sidebarRowSelected, c.sidebarRowHover).toFixed(1));
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} check(s) failed.`}`);
